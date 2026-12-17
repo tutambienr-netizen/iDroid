@@ -157,7 +157,8 @@ final class Kernel {
         // Read once so a change during startup takes effect on the next boot.
         File root = new File(home, "root");
         android.content.SharedPreferences panelPrefs = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
-        boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, true);
+        boolean lowMemory = Setup.totalMemory(c) <= 9L * 512 * 1024 * 1024;
+        boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, !lowMemory);
         boolean sileo = !safe && device == Device.PHONE
                 && panelPrefs.getBoolean(SileoBootstrap.ENABLED + device.model, false);
         GuestFiles.install(c, root, camera, sileo);
@@ -171,9 +172,9 @@ final class Kernel {
         String macPanelSpec = null;
         if (device == Device.PHONE) {
             android.content.SharedPreferences prefs = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE);
-            int quality = prefs.getInt(PhoneDisplay.SCALE, 3);
+            int quality = prefs.getInt(PhoneDisplay.SCALE, lowMemory ? 2 : 3);
             try {
-                display = Device.phoneDisplay(c, prefs.getInt(PhoneDisplay.WIDTH, 390), quality).effective(extra);
+                display = Device.phoneDisplay(c, prefs.getInt(PhoneDisplay.WIDTH, lowMemory ? 360 : 390), quality).effective(extra);
             } catch (IllegalArgumentException e) {
                 return launchFailed(c, boot, "Invalid phone display option", e);
             }
