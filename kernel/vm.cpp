@@ -179,6 +179,26 @@ void reserve_all() {
   if (identity::mac()) g_guest_hi = kGuestHiMac;
   void* r = mmap(reinterpret_cast<void*>(kGuestLo), g_guest_hi - kGuestLo, PROT_NONE,
                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+  if (r == MAP_FAILED && (errno == EINVAL || errno == ENOSYS)) {
+    // Linux before 4.17 has no MAP_FIXED_NOREPLACE. Check /proc/self/maps for an
+    // overlap ourselves, then use MAP_FIXED only if the whole guest range is free.
+    bool occupied = true;
+    if (FILE* maps = fopen("/proc/self/maps", "r")) {
+      occupied = false;
+      char line[512];
+      while (fgets(line, sizeof(line), maps)) {
+        unsigned long long lo = 0, hi = 0;
+        if (sscanf(line, "%llx-%llx", &lo, &hi) == 2 && lo < g_guest_hi && hi > kGuestLo) {
+          occupied = true;
+          break;
+        }
+      }
+      fclose(maps);
+    }
+    if (!occupied)
+      r = mmap(reinterpret_cast<void*>(kGuestLo), g_guest_hi - kGuestLo, PROT_NONE,
+               MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+  }
   if (r != reinterpret_cast<void*>(kGuestLo))
     fatal("cannot reserve the guest range %#llx..%#llx: %s", (unsigned long long)kGuestLo,
           (unsigned long long)g_guest_hi, strerror(errno));
